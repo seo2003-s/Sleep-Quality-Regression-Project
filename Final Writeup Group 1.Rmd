@@ -1,0 +1,547 @@
+---
+title: "Final Writeup Group 1"
+output: html_document
+date: "2024-11-09"
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#Srisai Saavarni Chilukuri
+#Anisha Siva
+#Seona Magdum
+
+### Introduction
+The purpose of this project is to explore whether there is any evidence suggesting lifestyle factors affect sleeping health (duration). Some potential confounding variables in this study will be age, gender, and pre-existing sleep disorders. We want to see if lifestyle factors alone will contribute to the duration of sleep. Lifestyle factors include physical activity levels, stress levels, and BMI categories. 
+
+The Sleep Health and Lifestyle Dataset explores how ones sleep schedule and daily habits are connected. We are interested in seeing which predictors mainly influence sleep habits and how they relate to overall health because "Adults with high stress are more likely to say they are not getting enough sleep because their minds race (49 percent vs. 10 percent of adults with low stress)." Data comes from the kaggle website (https://www.kaggle.com/datasets/imaginativecoder/sleep-health-data-sampled?resource=download).
+
+We hypothesize that lifestyle factors such as activity levels, stress levels, and BMI have a statistically significant effect on sleep duration. Qualitative variables include 'Gender', 'Occupation', 'BMI', 'Sleep Disorder'. Quantitative variables include 'Age', 'Sleep Duration' (Response Variable), 'Quality of Sleep', 'Physical Activity Level', 'Stress Level', 'Blood Pressure', 'Heart Rate', 'Daily Steps'. 
+
+Quality of Sleep is discrete and bimodal, not continuous; therefore we will be using Sleep Duration as the response variable.
+
+```{r, echo=FALSE}
+plot(sleep$`Stress Level`, sleep$`Sleep Duration`,
+     xlab = "Stress Level",
+     ylab = "Sleep Duration (hours)",
+     main = "Stress Level vs. Sleep Duration",
+     pch = 19, col = "orange")
+grid()
+```
+As expected, when stress level increases sleep duration in hours decreases. 
+```{r, echo=FALSE}
+fit1_revised <- lm(`Sleep Duration` ~ . - `Daily Steps`, data = sleep)
+
+#get coefficients and confidence intervals
+model_summary <- tidy(fit1_revised, conf.int = TRUE)
+
+#exclude the intercept 
+model_summary <- model_summary[model_summary$term != "(Intercept)", ]
+
+#Filter for specific predictors
+selected_terms <- c(
+  "GenderMale",
+  "Age",
+  "`Stress Level`",
+  "`Quality of Sleep`",
+  "`BMI Category`Normal Weight",
+  "`Sleep Disorder`Sleep Apnea",
+  "`Sleep Disorder`Insomnia",
+  "OccupationEngineer",
+  "OccupationDoctor"
+)
+
+model_summary <- model_summary %>%
+  filter(term %in% selected_terms)
+
+# Create a column for significance (confidence intervals not crossing zero)
+model_summary <- model_summary %>%
+  mutate(Significant = ifelse(conf.low > 0 | conf.high < 0, "Significant", "Not Significant"))
+model_summary <- model_summary %>%
+  arrange(desc(abs(estimate)))
+
+ggplot(model_summary, aes(x = reorder(term, estimate), y = estimate, ymin = conf.low, ymax = conf.high, color = Significant)) +
+  geom_pointrange() +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  coord_flip() +  # Flip the axes for better readability
+  labs(
+    title = "Filtered Predictors of Sleep Duration",
+    x = "Predictors",
+    y = "Estimated Effect on Sleep Duration (Hours)",
+    color = "Significance"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14, face = "bold"),
+    axis.title.x = element_text(size = 12),
+    axis.title.y = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "top"
+  )
+```
+Predictors to the right of the red dashed line (positive coefficients) increase sleep duration. Predictors to the left of the red dashed line (negative coefficients) decrease sleep duration.
+
+The predictors are collectively doing a good job at explaining the variability in the dependent variable.
+Age has a positive effect on sleep duration. Males tend to have a slightly higher sleep duration. Occupations show significant differences in sleep duration, engineers and doctors have higher sleep. Quality of sleep has a strong positive association. Stress level has strong negative association with sleep duration. In BMI categories, normal weight is associated with higher sleep duration compared to other categories. Insomnia and sleep apnea negatively affect sleep duration
+
+### Regression Analysis
+# Final Model : Model 9
+```{r, echo=FALSE}
+ggplot(data = model_9, aes(x = .fitted, y = .resid)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
+  labs(x = "Predicted values", y = "Residuals")
+
+qqnorm(resid(model_9))
+qqline(resid(model_9))
+
+hist(resid(model_9))
+
+
+ggplot(sleep, aes(x = Age, y = `Sleep Duration`, color = `Quality of Sleep`)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ poly(x, 2)) +
+  labs(title = "Interaction: Age and Quality of Sleep",
+       x = "Age", y = "Sleep Duration")
+```
+The QQPlot shows there seems to be equal variance and no trend; linearity assumption is met. Durbin Watson test gives us a p-value of 0; so we reject the null at alpha = 0.05 and conclude the residuals are not independent. However, since we did not gather the data, there is nothing we can do about the data not being independent. 
+
+We tried a second order model with stress level and with interaction terms but decided to keep revising to improve the model. We also grouped the variables in Occupation to condense them. Quality of Sleep had a higher correlation with Sleep Duration than Stress Level, so we dropped Stress Level. We removed some variables to improve the predictability of the model. The fit of the model did get better and after an F-test, we decided we should include  interaction terms. The interaction terms and higher-order effects significantly enhance the model's explanatory power. Our final model, Model 9, brings R^2 adjusted to 87%. R^2 value is at it's peak after applying a log transformation to our best-performing model. Dropping variables with high collinearity led to a significant improvement. This model has interactions and second order terms to perform better. 
+
+### Conclusion
+### Limitations
+### Appendix
+
+```{r, echo=FALSE}
+library(tidyr)
+library(readr)
+library(dplyr)
+library(GGally)
+#setwd("~/Desktop/stat170/analysis2")
+sleep <- read_csv("Sleep_Health_Data.csv")
+#sleep <- read_csv("Downloads/Sleep_Health_Data.csv")
+head(sleep)
+```
+
+```{r, echo=FALSE}
+names(sleep)
+```
+
+```{r, echo=FALSE}
+
+#sleep_split <- sleep |> 
+#  separate('Blood Pressure', into = c("systolic", "diastolic"), sep = "/")
+#print(sleep_split)
+
+sleep$upper <- as.numeric(sub("/.*","", sleep$'Blood Pressure'))
+sleep$lower <- as.numeric(sub(".*/","", sleep$'Blood Pressure'))
+
+sleep$'Blood Pressure' <- NULL
+
+ggpairs(sleep, title = "Scatter Plot for Ys and Xs")
+```
+
+```{r, echo=FALSE}
+ggpairs(sleep,
+        columns = c('Occupation','Gender','BMI Category','Sleep Disorder'),
+        title = "Scatter Plot for Categorical Variables", cardinality_threshold = 25, progress = F)
+```
+
+```{r, echo=FALSE}
+hist(sleep$`Sleep Duration`, probability=T, breaks=50,
+main="Histogram of Y(Sleep Duration)")
+
+hist(sleep$`Quality of Sleep`, probability=T,
+main="Histogram of Y(Quality of Sleep)")
+```
+The Histograms show us that Sleep Duration is the better Y variable. Quality of sleep is discrete and bimodal, not continuous. 
+
+```{r, echo=FALSE}
+numeric_data <- sleep[, sapply(sleep, is.numeric)]
+corr_matrix <- cor(numeric_data, use = "complete.obs")
+corr_matrix
+```
+Here, you can see that Quality of Sleep and Sleep Duration are highly correlated with a correlation value of 0.87. Daily Steps and Physical Activity Level are also correlated with a correlation value of 0.80.
+
+# Model selection and diagnostics for Sleep Duration
+
+# Model 1
+
+```{r, echo=FALSE}
+model_1 <- lm(sleep$'Sleep Duration'~ ., data=sleep)
+summary(model_1)
+plot(model_1, which=3)
+```
+Looks okay, the red line is flat and there is uniform variance across fitted value. Residuals are consistent across fitted values and there are no influential outliers.
+
+# MultiCollinearity Check
+```{r, echo=FALSE}
+library(car)
+vif(model_1)
+# some predictors have near perfect linear relationships with others 
+
+cor(sleep[, c("Daily Steps", "Physical Activity Level")])
+# these variables are highly correlated so we can just use one of them, daily steps and physical activity level could mean the same thing in this dataset
+```
+
+
+Drop either upper or lower based on correlation with sleep duration. Also drop Person ID. And group the vars in Occupation (medical, etc.)
+
+
+```{r, echo=FALSE}
+
+cor(sleep[, c("Daily Steps", "Physical Activity Level")])
+# these variables are highly correlated so we can just use one of them, daily steps and physical activity level could mean the same thing in this dataset
+```
+
+
+# Model 2
+This is model 1 but revised. 
+```{r, echo=FALSE}
+model_2 <- lm(`Sleep Duration` ~ . - `Daily Steps`, data = sleep)
+summary(model_2)
+vif(model_2)
+```
+The model explains 87.27% of the variance in Sleep Duration. The predictors are collectively doing a good job at explaining the variability in the dependent variable.
+- age has a positive effect on sleep duration
+- it seems like males tend to have a slightly higher sleep duration
+- occupations show significant differences in sleep duration, engineers and doctors have higher sleep 
+- Quality of sleep has a strong positive association
+- Stress level has strong negative association with sleep duration
+- BMI: Normal weight is associated with higher sleep duration compared to other categories
+- Insomnia and sleep apnea negatively affect sleep duration
+
+```{r, echo=FALSE}
+model_summary <- tidy(fit1_revised, conf.int = TRUE)
+model_summary <- model_summary[model_summary$term != "(Intercept)", ]
+
+# Create a coefficient plot
+ggplot(model_summary, aes(x = term, y = estimate, ymin = conf.low, ymax = conf.high)) +
+  geom_pointrange() +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  coord_flip() +  # Flip the axes for better readability
+  labs(
+    title = "Predictors of Sleep Duration",
+    x = "Predictors",
+    y = "Estimated Effect on Sleep Duration (Hours)"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14, face = "bold"),
+    axis.title.x = element_text(size = 12),
+    axis.title.y = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  )
+```
+
+```{r, echo=FALSE}
+fit1_revised <- lm(`Sleep Duration` ~ . - `Daily Steps`, data = sleep)
+
+#get coefficients and confidence intervals
+model_summary <- tidy(fit1_revised, conf.int = TRUE)
+
+#exclude the intercept 
+model_summary <- model_summary[model_summary$term != "(Intercept)", ]
+
+#Filter for specific predictors
+selected_terms <- c(
+  "GenderMale",
+  "Age",
+  "`Stress Level`",
+  "`Quality of Sleep`",
+  "`BMI Category`Normal Weight",
+  "`Sleep Disorder`Sleep Apnea",
+  "`Sleep Disorder`Insomnia",
+  "OccupationEngineer",
+  "OccupationDoctor"
+)
+
+model_summary <- model_summary %>%
+  filter(term %in% selected_terms)
+
+# Create a column for significance (confidence intervals not crossing zero)
+model_summary <- model_summary %>%
+  mutate(Significant = ifelse(conf.low > 0 | conf.high < 0, "Significant", "Not Significant"))
+model_summary <- model_summary %>%
+  arrange(desc(abs(estimate)))
+
+ggplot(model_summary, aes(x = reorder(term, estimate), y = estimate, ymin = conf.low, ymax = conf.high, color = Significant)) +
+  geom_pointrange() +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  coord_flip() +  # Flip the axes for better readability
+  labs(
+    title = "Filtered Predictors of Sleep Duration",
+    x = "Predictors",
+    y = "Estimated Effect on Sleep Duration (Hours)",
+    color = "Significance"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14, face = "bold"),
+    axis.title.x = element_text(size = 12),
+    axis.title.y = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "top"
+  )
+```
+Predictors to the right of the red dashed line (positive coefficients) increase sleep duration. Predictors to the left of the red dashed line (negative coefficients) decrease sleep duration.
+
+# Model 3
+
+# removing variable with VIF values above 10
+```{r, echo=FALSE}
+model_3 <- lm(`Sleep Duration` ~ `Quality of Sleep` + `Stress Level` +
+                   `Sleep Disorder` + `Daily Steps` + Age +
+                   `BMI Category` + `Heart Rate` + Gender, 
+                   data = sleep)
+
+summary(model_3)
+```
+
+```{r, echo=FALSE}
+qqnorm(resid(model_3)) ; qqline(resid(model_3))
+```
+QQPlot shows there seems to be equal variance and no trend. Linearity assumption is met
+
+```{r, echo=FALSE}
+plot(model_3$fitted, model_3$residuals)
+```
+
+```{r, echo=FALSE}
+dwt(model_3)
+```
+Durbin Watson test gives us a p value of 0. We reject the null at alpha=0.05 and conclude the residuals are not independent.
+
+# Model 4
+
+This is model 3 but revised.
+```{r, echo=FALSE}
+model_4 <- lm(`Sleep Duration` ~ 0 +`Quality of Sleep` +`Stress Level` +`Sleep Disorder` +
+                                 Age + `BMI Category` +`Heart Rate` + Gender, data = sleep)
+summary(model_4)
+```
+Removing intercept gives a very high R^2!!!
+
+## Goals for next week
+Analysis 2: output of final model 
+discuss assumptions, interpretations and additional models, explain on second order and interaction terms,
+residual diagnostic etc. 
+
+- I also want to subset the data so I can perform Shapiro Wilk test. 
+
+## Analysis 2
+# Explore Second-Order and Interaction Terms
+
+# Model 5
+We will now try out a second order model.
+```{r, echo=FALSE}
+# Include second-order and interaction terms
+model_5 <- lm(`Sleep Duration` ~ `Quality of Sleep` + `Stress Level` + 
+                           `Physical Activity Level` + I(`Stress Level`^2) +
+                           `Quality of Sleep`:`Stress Level`, 
+                           data = sleep)
+
+summary(model_5)
+```
+
+#checking multicollinearity
+```{r, echo=FALSE}
+vif(model_5)
+```
+We will drop either QOS or Stress Level depending on our research question (check correlation) for our next model
+
+
+```{r, echo=FALSE}
+# Residual diagnostics
+par(mfrow = c(2, 2))
+plot(model_5)
+
+# Shapiro-Wilk test for normality of residuals
+# Extract residuals
+residuals_large <- resid(model_5)
+
+set.seed(123)
+residuals_subset <- sample(residuals_large, 5000)
+shapiro.test(residuals_subset)
+```
+To improve our model, we will make a few revisions. 
+
+
+
+Based on the variables upper and lower's correlation with sleep duration, we will drop the variable with the lower correlation. 
+
+```{r, echo=FALSE}
+names(sleep)
+
+cor_upper <- cor(sleep$upper, sleep$`Sleep Duration`, use = "complete.obs")
+
+cor_lower <- cor(sleep$lower, sleep$`Sleep Duration`, use = "complete.obs")
+
+cat("Correlation between Upper and Sleep Duration:", cor_upper, "\n")
+cat("Correlation between Lower and Sleep Duration:", cor_lower, "\n")
+
+```
+
+We will drop the variable, upper. We are also dropping Person ID because it does not provide any value for finding patterns themselves.
+
+
+```{r, echo=FALSE}
+unique(sleep$Occupation)
+```
+
+We are going to group the variables in Occupation
+```{r, echo=FALSE}
+
+sleep$Occupation_Group <- ifelse(sleep$Occupation %in% c("Doctor", "Nurse"), "Medicine",
+                          ifelse(sleep$Occupation == "Teacher", "Education",
+                          ifelse(sleep$Occupation %in% c("Software Engineer", "Scientist"), "Tech",
+                          ifelse(sleep$Occupation == "Lawyer", "Law",
+                          ifelse(sleep$Occupation %in% c("Accountant", "Manager", "Salesperson", "Sales Representative"), "Business", "Other")))))
+
+
+head(sleep)
+
+```
+
+We can drop the occupation column because we have grouped it already. 
+
+
+We will also drop either Quality of Sleep or Stress Level based on it's correlation with sleep duration. 
+
+
+```{r, echo=FALSE}
+corr_qos <- cor(sleep$`Quality of Sleep`, sleep$`Sleep Duration`, use = "complete.obs")
+
+cor_sl <- cor(sleep$`Stress Level`, sleep$`Sleep Duration`, use = "complete.obs")
+
+cat("Correlation between Quality of Sleep and Sleep Duration:", corr_qos, "\n")
+cat("Correlation between Stress Level and Sleep Duration:", cor_sl, "\n")
+```
+
+Clearly, Quality of Sleep has a higher correlation with Sleep Duration than Stress Level, so we will drop Stress Level. 
+
+
+So to summarize, for our next model we are dropping upper, Person ID, Occupation (adding in Occupation_Group) and Stress Level. 
+
+
+# Model 6
+```{r, echo=FALSE}
+model_6 <-lm(`Sleep Duration`~`Quality of Sleep`+`Sleep Disorder`+`Daily Steps`+Age+`BMI Category`+`Heart Rate`+Gender+lower+`Occupation_Group` ,data = sleep)
+
+summary(model_6)
+```
+Here in model 6, we don't see improvement from our past models despite removing some of the variables. 
+
+# Interaction Terms 
+# Model 7
+```{r, echo=FALSE}
+model_7 <-lm(`Sleep Duration`~`Quality of Sleep`*Occupation_Group+`Sleep Disorder`*Occupation_Group+`Daily Steps`*Occupation_Group+Age*Occupation_Group+`BMI Category`*Occupation_Group+`Heart Rate`*Occupation_Group+Gender*Occupation_Group+lower*Occupation_Group , data = sleep)
+
+summary(model_7)
+```
+R^2 has gone up a little bit which means the fit is better.
+
+# ANOVA Analysis on Model 6 and Model 7
+```{r, echo=FALSE}
+anova(model_6, model_7)
+```
+F stat is 52.98 and P value <2.2e-16. at alpha = 0.05, reject null and should include interaction term.
+
+# Model 8
+```{r, echo=FALSE}
+model_8 <-lm(`Sleep Duration`~`Quality of Sleep`*Age+`Sleep Disorder`*Age+`Daily Steps`*Age+`BMI Category`*Age+`Heart Rate`*Age+Gender*Age+lower*Age+`Occupation_Group`*Age ,data = sleep)
+
+summary(model_8)
+
+anova(model_6,model_8)
+```
+r^2 is 87%!!!
+
+
+Doing F test to see if model 9 is better than model 6. with P < 2.2e-16 at alpha 0.05, we reject null and decide interaction term is useful. 
+
+
+# Model 9
+
+Here we are building on Model 8 by adding quadratic terms. 
+Age- This is central to the any interactions in our model, so by adding a quadratic term for age means we can capture any curvature. 
+
+Daily Steps and Heart Rate- These are physiological measures which have threshold effects. 
+
+```{r, echo=FALSE}
+model_9 <- lm(`Sleep Duration` ~ 
+                `Quality of Sleep` * Age +
+                `Sleep Disorder` * Age +
+                `Daily Steps` * Age + I(`Daily Steps`^2) +
+                `BMI Category` * Age +
+                `Heart Rate` * Age + I(`Heart Rate`^2) +
+                Gender * Age +
+                `Occupation_Group` * Age +
+                I(Age^2),
+              data = sleep)
+
+summary(model_9)
+
+
+```
+Comparing to model 8, we can see that our Adjusted R-square value went up. From
+0.8744 to 0.8768. To check if this is significant, we can perform a partial F-test between model 8 and model 9. 
+
+```{r, echo=FALSE}
+anova(model_8, model_9)
+```
+F stat is 288.39 and P value <2.2e-16. at alpha = 0.05, reject null and should include the quadratic terms in model 9. 
+
+
+We choose to stick to only performing partial nested F-tests on the latter half of our models because there is a significant difference in the Adjusted R-Squared value in the models we tested. We do this to avoid the risk of Type 1 errors (false positives).
+
+
+# Graphical Analysis
+
+```{r, echo=FALSE}
+ggplot(data = model_9, aes(x = .fitted, y = .resid)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
+  labs(x = "Predicted values", y = "Residuals")
+```
+
+```{r, echo=FALSE}
+qqnorm(resid(model_9))
+qqline(resid(model_9))
+```
+
+```{r, echo=FALSE}
+plot(density(resid(model_9)), main = "Density Plot of Residuals", xlab = "Residuals")
+
+```
+
+```{r, echo=FALSE}
+hist(resid(model_9))
+```
+
+```{r, echo=FALSE}
+ggplot(sleep, aes(x = Age, y = `Sleep Duration`, color = `Quality of Sleep`)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ poly(x, 2)) +
+  labs(title = "Interaction: Age and Quality of Sleep",
+       x = "Age", y = "Sleep Duration")
+# Sleep duration decreases with age until about the mid-40s, after which it begins to increase again.
+```
+
+```{r, echo=FALSE}
+#Daily Steps × Age:
+  ggplot(sleep, aes(x = `Daily Steps`, y = `Sleep Duration`, color = Age)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(title = "Daily Steps vs Sleep Duration by Age Group")
+```
+
+```{r, echo=FALSE}
+#occupation and sleep duration
+ggplot(sleep, aes(x = Age, y = `Sleep Duration`, color = Occupation)) +
+  geom_line() +
+  labs(title = "Interaction Between Occupation and Age on Sleep Duration")
+```
+
+Summary of findings: We found that Quality of Sleep is associated with longer Sleep Duration but it diminishes slightly with age. Daily Steps has a positive but diminished effect as age increase and Overweight and Obese BMI categories negatively impact sleep compared to normal weight. Age shows a curvilinear relationship, with shorter sleep in middle age and longer sleep in older age. Law and Business Occupations negatively affect sleep, while Medicine and Tech are positively associated. Effects vary significantly with age. Some significant  interactions include Quality of Sleep × Age: Quality of sleep's effect decreases slightly with age. Daily Steps × Age: The positive impact of daily steps weakens with age. Occupation × Age: Occupational effects differ by age, with Law showing the strongest positive interaction. Overall: Adding interaction terms improved model fit with R^2 explaining 87% of variance in Sleep Duration. The interaction terms and higher-order effects significantly enhance the model's explanatory power.
+
